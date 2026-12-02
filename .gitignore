@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.py[cod]
+.vscode/
+evidence/
+uploads/
+models/weights.pt
+models/plat.pt
