@@ -1,0 +1,26 @@
+# Sistem Deteksi Pelanggaran Pengendara Motor
+# Dipakai dengan Python 3.12 (Streamlit butuh minimal 3.11).
+#
+# Pemasangan:
+#   py -3.12 -m pip install -r requirements.txt
+#   py -3.12 -m pip uninstall -y opencv-python-headless opencv-python
+#   py -3.12 -m pip install "opencv-python==4.12.0.88"
+# Dua perintah OpenCV terakhir penting: rfdetr kadang menarik versi headless (tanpa jendela
+# tampilan), dan OpenCV 5 belum punya detektor wajah cadangan (Haar) yang dipakai anonymize.py.
+
+# --- Model dan deteksi ---
+rfdetr>=1.8              # RF-DETR; ikut memasang torch (versi CPU)
+supervision>=0.27        # struktur Detections dan penggambaran kotak
+numpy>=1.26
+opencv-python==4.12.0.88
+
+# --- Pengaturan dan jaringan (Telegram, Cloudinary, Instagram) ---
+python-dotenv>=1.0
+requests>=2.31
+
+# --- Dashboard ---
+streamlit>=1.37          # butuh st.fragment(run_every=...), diuji dengan 1.67
+pandas>=2.0
+
+# Untuk GPU NVIDIA: pasang PyTorch versi CUDA dari https://pytorch.org setelah paket di atas,
+# lalu cek dengan: python -c "import torch; print(torch.cuda.is_available())"
