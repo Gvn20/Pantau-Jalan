@@ -2,7 +2,7 @@
 
 > Prototipe akademik untuk mendeteksi **pengendara tanpa helm** dan **motor yang membawa tiga orang**. Sistem membantu operator meninjau potensi pelanggaran; hasil model bukan bukti pasti, keputusan penindakan, atau pengganti pemeriksaan manusia.
 
-Dashboard menggunakan Streamlit. Sumbernya dapat berupa webcam, stream kamera HP/RTSP, foto, atau video. Bukti yang memenuhi ambang deteksi dianonimkan, diberi kotak penanda, lalu dapat ditinjau melalui dashboard atau dikirim ke operator melalui Telegram. Jika operator menyetujui lewat Telegram, sistem dapat mengirim foto ke Instagram; mode simulasi aktif secara bawaan.
+Dashboard Streamlit menerima masukan dari webcam, stream kamera HP/RTSP, foto, atau video. Bukti yang memenuhi kriteria deteksi dibuat dengan blur wajah dan penyamaran plat nomor, lalu diberi kotak penanda dan dapat ditinjau di dashboard atau dikirim ke operator melalui Telegram. Jika operator menyetujui lewat Telegram, sistem dapat meneruskan foto ke Instagram melalui Cloudinary dan Instagram Graph API; mode simulasi aktif secara bawaan.
 
 ## Alur sistem
 
@@ -10,7 +10,7 @@ Dashboard menggunakan Streamlit. Sumbernya dapat berupa webcam, stream kamera HP
 flowchart LR
   A[Webcam / stream HP / foto / video] --> B[RF-DETR lokal]
   B --> C{Potensi pelanggaran?}
-  C -->|Video/live: confidence dan deteksi berulang| D[Blur wajah dan buat bukti berlabel]
+  C -->|Video/live: confidence dan deteksi berulang| D[Samarkan wajah dan plat, buat bukti berlabel]
   C -->|Foto: satu kali, confidence| D
   D --> E[Disimpan di evidence/]
   E --> F{Telegram diaktifkan?}
@@ -23,11 +23,12 @@ flowchart LR
 
 ## Fitur
 
-- Deteksi lokal dengan **RF-DETR Small** (`models/weights.pt`) dan tiga kelas model: `berbonceng-3`, `memakai-helm`, dan `tidak-menggunakan-helm`.
+- Deteksi lokal memakai **RF-DETR Small** untuk tiga kelas `berbonceng-3`, `memakai-helm`, dan `tidak-menggunakan-helm` dari `models/weights.pt`. Penyamaran plat memakai checkpoint RF-DETR satu kelas `models/plat.pt`.
 - Input webcam laptop, stream HP melalui IP Webcam/RTSP (dengan penyimpanan preset URL), foto (`jpg`, `jpeg`, `png`, `webp`), atau video (`mp4`, `avi`, `mov`, `mkv`).
 - Video diproses per sampel frame; kamera live mengambil frame terbaru agar antrean stream tidak menumpuk.
 - Foto dianalisis satu kali. Foto tidak dapat memenuhi syarat deteksi berulang yang dipakai untuk video/live, sehingga operator perlu memeriksa hasilnya dengan teliti.
-- Bukti menutupi wajah yang terdeteksi (YuNet + cadangan Haar) dan, secara bawaan, menggambar kotak serta label kelas di sekitar objek yang terdeteksi.
+- Bukti menyamarkan wajah (YuNet dengan Haar sebagai cadangan) dan plat (model RF-DETR plat). Jika model plat tidak tersedia atau inferensinya gagal, sistem memburamkan area bawah kotak pelanggar sebagai fallback. Penyamaran otomatis bisa luput dan hasilnya tetap perlu diperiksa operator.
+- Secara bawaan, bukti diberi kotak dan label kelas di sekitar objek yang terdeteksi.
 - **Dashboard Streamlit** (`dashboard.py`) dengan sidebar ringkasan operasional dan 4 tab utama:
   - **Pemantauan**: KPI perangkat/FPS/total pelanggaran/tingkat persetujuan, live stream MJPEG, panel tinjauan cepat untuk bukti berstatus *Menunggu*, aktivitas terbaru, dan log sistem yang ter-refresh otomatis setiap 3 detik saat berjalan.
   - **Analitik**: filter rentang waktu & status, 3 ringkasan insight otomatis (pelanggaran paling sering, jam paling rawan WIB, akurasi tinjauan operator), grafik tren harian, proporsi jenis pelanggaran, distribusi jam rawan, ringkasan status, pratinjau tabel, serta ekspor laporan ke **CSV**.
@@ -46,7 +47,7 @@ py -3.12 -m pip uninstall -y opencv-python-headless opencv-python
 py -3.12 -m pip install "opencv-python==4.12.0.88"
 ```
 
-1. Pastikan `models/weights.pt` tersedia. Model deteksi wajah YuNet berada di `models/face_detection_yunet.onnx`; aplikasi mencoba mengunduhnya jika belum ada.
+1. Sediakan checkpoint hasil pelatihan di `models/weights.pt` (deteksi pelanggaran) dan `models/plat.pt` (deteksi plat). Kedua checkpoint ini tidak disertakan di repo; dapatkan dari sumber model proyek dan letakkan pada path tersebut. Model wajah YuNet berada di `models/face_detection_yunet.onnx`; aplikasi mencoba mengunduhnya jika belum ada.
 2. Salin `contoh.env` menjadi `.env` jika `.env` belum tersedia, lalu isi kredensial yang diperlukan. Jangan menimpa `.env` yang sudah berisi konfigurasi.
 3. Jalankan `jalankan_dashboard.bat`, atau gunakan:
    ```powershell
@@ -55,7 +56,7 @@ py -3.12 -m pip install "opencv-python==4.12.0.88"
    (Atau `python -m streamlit run dashboard.py` jika Python 3.12 sudah menjadi `python` default).
 4. Di tab **Pengaturan**, pilih sumber dan atur ambang. Tombol **Mulai** ada di bagian atas dashboard maupun di panel **Pemantauan**.
 
-Untuk instalasi GPU NVIDIA, pasang PyTorch build CUDA yang sesuai melalui petunjuk resmi PyTorch. Paket `requirements.txt` memasang PyTorch CPU melalui dependensi RF-DETR secara bawaan.
+Pemasangan pertama kali mengunduh dependensi model yang cukup besar. Untuk GPU NVIDIA, pasang build PyTorch CUDA yang cocok dengan sistem mengikuti petunjuk PyTorch; instalasi RF-DETR bawaan dapat menggunakan PyTorch CPU.
 
 ## Menggunakan dashboard
 
@@ -100,6 +101,9 @@ Rahasia dan pengaturan yang sering berubah dibaca dari `.env`. Nilai bawaan terl
 | `VIDEO_SOURCE` | `0` | Webcam laptop (`0`) atau URL/path sumber video saat menjalankan `main.py` langsung. Dashboard mengatur sumbernya saat tombol Mulai ditekan. |
 | `THRESHOLD` | `0.5` | Ambang prediksi model. |
 | `VIOLATION_CONF` | `0.65` | Ambang confidence untuk melaporkan kelas pelanggaran. Juga dapat diatur melalui dashboard. |
+| `WEIGHTS_PATH` | `models/weights.pt` | Checkpoint RF-DETR tiga kelas untuk deteksi helm dan jumlah penumpang. File bobot tidak disertakan di repo. |
+| `PLATE_WEIGHTS_PATH` | `models/plat.pt` | Checkpoint RF-DETR satu kelas untuk deteksi plat. Jika tidak tersedia, alur bukti memakai blur fallback. |
+| `PLATE_THRESHOLD` | `0.35` | Ambang prediksi model plat nomor. |
 | `MIN_HITS` | `3` | Jumlah deteksi berurutan sebelum laporan dibuat pada video/live. |
 | `FILE_SAMPLE_EVERY` | `7` | Untuk video file, proses satu dari setiap N frame. |
 | `COOLDOWN_SECONDS` | `30` | Jeda laporan per kelas; dapat diatur melalui dashboard. |
@@ -126,8 +130,8 @@ Beberapa nilai yang ada di `config.py` belum disambungkan ke alur deteksi saat i
 
 ## Privasi dan batasan
 
-- Model berjalan lokal. Bukti yang disimpan/dikirim dibuat dari frame yang dianonimkan dan dapat diberi kotak/label; blur wajah tidak selalu berhasil.
-- Plat nomor **tidak dideteksi atau diburamkan**. Crop opsional hanya mengurangi area yang terlihat dan bukan jaminan privasi.
+- Model deteksi berjalan lokal. Bukti yang disimpan/dikirim dibuat dari frame yang dianonimkan dan dapat diberi kotak/label; blur wajah atau plat tidak selalu berhasil.
+- Plat nomor dicari menggunakan checkpoint `models/plat.pt`. Jika model tidak tersedia atau gagal, sistem memburamkan area bawah kotak pelanggar sebagai fallback; ini bukan jaminan semua plat tersamarkan. Crop opsional juga bukan jaminan privasi.
 - Live MJPEG menampilkan frame kamera yang belum diburamkan. Hindari membuka stream ke jaringan yang tidak tepercaya.
 - Kesalahan deteksi dapat terjadi karena resolusi, pencahayaan, sudut, jarak, occlusion, atau perbedaan data lapangan dengan data latih. Tinjau bukti secara manual sebelum tindakan atau publikasi.
 - Foto bukti berisi orang lain di sekitar objek dapat ikut terekam. Gunakan bahan yang boleh diproses/dipublikasikan dan akun Instagram demo.
@@ -137,29 +141,32 @@ Beberapa nilai yang ada di `config.py` belum disambungkan ke alur deteksi saat i
 
 ```text
 UAS ML/
-├── models/                  # weights.pt dan model wajah YuNet
-├── evidence/                # bukti, items.json, status.json, log, stop.flag, preset & pengaturan dashboard
-├── uploads/                 # foto/video yang diunggah lewat dashboard
+├── .gitignore               # mengecualikan rahasia, bukti, upload, cache dan checkpoint besar
+├── models/
+│   └── face_detection_yunet.onnx
+├── anonymize.py              # blur wajah/plat dan membuat gambar bukti
+├── config.py                 # membaca konfigurasi dan rahasia lokal
+├── control.py                # menjalankan/menghentikan proses utama
 ├── dashboard.py             # dashboard Streamlit (pemantauan, analitik, riwayat, pengaturan)
 ├── main.py                  # proses deteksi dan alur bukti
-├── config.py                # konfigurasi sistem
 ├── detector.py              # RF-DETR dan pemetaan kelas
 ├── sources.py               # webcam/stream dengan reconnect
 ├── violations.py            # tracking, ambang, cooldown, caption
-├── anonymize.py             # blur, kotak bukti, crop dan rasio Instagram
-├── control.py               # menjalankan/menghentikan proses utama
 ├── stream.py                # server video MJPEG lokal
-├── telegram_service.py      # kirim bukti dan tangani keputusan operator
+├── telegram_service.py       # kirim bukti dan tangani keputusan operator
 ├── publisher.py             # Cloudinary dan Instagram Graph API
-├── store.py                 # penyimpanan status bukti
-├── net.py                   # HTTP dengan retry untuk gangguan sementara
-├── tes_webcam.py            # skrip demo webcam terpisah
-├── jalankan_dashboard.bat   # shortcut menjalankan dashboard di Windows
+├── store.py                  # penyimpanan status bukti
+├── net.py                    # HTTP dengan retry untuk gangguan sementara
+├── tes_webcam.py             # skrip demo webcam terpisah
+├── jalankan_dashboard.bat    # shortcut menjalankan dashboard di Windows
+├── logo-pantau-jalan.svg     # logo proyek
+├── README.md
 ├── requirements.txt
-├── contoh.env
-└── .env                     # rahasia lokal; jangan dibagikan
+└── contoh.env
 ```
+
+Saat aplikasi berjalan, folder lokal `evidence/` dan `uploads/` dibuat untuk menyimpan bukti, status, log, pengaturan dashboard, dan file masukan. Folder runtime ini tidak disertakan di repo. File `.env` juga dibuat secara lokal dari `contoh.env` dan tidak boleh diunggah. Letakkan checkpoint `weights.pt` dan `plat.pt` yang diperoleh dari sumber proyek ke dalam `models/` sebelum menjalankan deteksi.
 
 ## Evaluasi model
 
-Bobot model tersedia di `models/weights.pt`, tetapi dataset dan laporan metrik evaluasi tidak ada di folder proyek ini. Tambahkan mAP, precision, recall, F1, perangkat, serta prosedur pengujian dari hasil evaluasi yang benar-benar dilakukan sebelum memakai angka performa dalam laporan.
+Checkpoint deteksi pelanggaran dan plat diperlukan secara lokal, tetapi tidak disertakan di repo. Dataset dan laporan metrik evaluasi juga tidak ada di folder proyek ini. Tambahkan mAP, precision, recall, F1, perangkat, serta prosedur pengujian dari hasil evaluasi yang benar-benar dilakukan sebelum memakai angka performa dalam laporan.
