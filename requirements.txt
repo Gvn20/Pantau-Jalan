@@ -1,26 +1,28 @@
-# Sistem Deteksi Pelanggaran Pengendara Motor
-# Dipakai dengan Python 3.12 (Streamlit butuh minimal 3.11).
+# Runtime proyek Pantau Jalan. Python 3.12 direkomendasikan (Windows).
+# Instalasi: py -3.12 -m pip install -r requirements.txt
 #
-# Pemasangan:
-#   py -3.12 -m pip install -r requirements.txt
+# RF-DETR dapat memasang opencv-python-headless sebagai dependensi. Untuk memakai
+# jendela OpenCV (main.py) dan Haar fallback di anonymize.py, jalankan setelahnya:
 #   py -3.12 -m pip uninstall -y opencv-python-headless opencv-python
 #   py -3.12 -m pip install "opencv-python==4.12.0.88"
-# Dua perintah OpenCV terakhir penting: rfdetr kadang menarik versi headless (tanpa jendela
-# tampilan), dan OpenCV 5 belum punya detektor wajah cadangan (Haar) yang dipakai anonymize.py.
+#
+# Untuk GPU NVIDIA, ikuti instruksi PyTorch untuk memasang build CUDA yang cocok
+# dengan driver/perangkat. Cek instalasi dengan:
+#   py -3.12 -c "import torch; print(torch.cuda.is_available())"
 
-# --- Model dan deteksi ---
-rfdetr>=1.8              # RF-DETR; ikut memasang torch (versi CPU)
-supervision>=0.27        # struktur Detections dan penggambaran kotak
+# Deteksi objek dan model RF-DETR
+rfdetr>=1.8
+supervision>=0.27
 numpy>=1.26
+
+# OpenCV: kamera, pemrosesan gambar/video, YuNet dan Haar
 opencv-python==4.12.0.88
 
-# --- Pengaturan dan jaringan (Telegram, Cloudinary, Instagram) ---
+# Konfigurasi dan komunikasi API
 python-dotenv>=1.0
 requests>=2.31
 
-# --- Dashboard ---
-streamlit>=1.37          # butuh st.fragment(run_every=...), diuji dengan 1.67
+# Dashboard dan analitik
+streamlit>=1.37
 pandas>=2.0
-
-# Untuk GPU NVIDIA: pasang PyTorch versi CUDA dari https://pytorch.org setelah paket di atas,
-# lalu cek dengan: python -c "import torch; print(torch.cuda.is_available())"
+altair>=5.0
